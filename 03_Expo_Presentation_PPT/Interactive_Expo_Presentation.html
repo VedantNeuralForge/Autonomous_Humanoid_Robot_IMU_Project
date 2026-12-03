@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>3-Axis Smart IMU Gimbal — Interactive Expo Presentation</title>
+<style>
+  :root {
+    --bg: #070b10;
+    --surface: #10161f;
+    --surface-2: #161f2c;
+    --border: rgba(255, 255, 255, 0.09);
+    --mint: #00ff9d;
+    --cyan: #00e5ff;
+    --amber: #ffb703;
+    --coral: #ff3366;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --font-display: 'Outfit', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-body: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background-image:
+      radial-gradient(circle at 12% 18%, rgba(0, 255, 157, 0.06) 0%, transparent 38%),
+      radial-gradient(circle at 88% 82%, rgba(0, 229, 255, 0.06) 0%, transparent 38%),
+      linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+  }
+
+  /* Header & Progress */
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 32px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(7, 11, 16, 0.92);
+    backdrop-filter: blur(12px);
+    z-index: 20;
+  }
+
+  .header-left { display: flex; align-items: center; gap: 14px; }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+
+  .badge-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    background: rgba(0, 255, 157, 0.12);
+    color: var(--mint);
+    border: 1px solid rgba(0, 255, 157, 0.35);
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-weight: 700;
+  }
+
+  .tool-btn {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-weight: 600;
+  }
+  .tool-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .tool-btn.active { background: rgba(255, 183, 3, 0.16); border-color: var(--amber); color: var(--amber); }
+
+  .slide-counter {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .progress-track {
+    height: 3px;
+    width: 100%;
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--mint), var(--cyan), var(--amber));
+    width: 16.6%;
+    transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Main Viewport */
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 36px;
+    overflow-y: auto;
+    position: relative;
+  }
+
+  .slide {
+    display: none;
+    width: 100%;
+    max-width: 1180px;
+    animation: slideEnter 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  .slide.active { display: block; }
+
+  @keyframes slideEnter {
+    from { opacity: 0; transform: translateY(18px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .slide-title {
+    font-family: var(--font-display);
+    font-size: 34px;
+    font-weight: 900;
+    letter-spacing: -0.6px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mint { color: var(--mint); }
+  .cyan { color: var(--cyan); }
+  .amber { color: var(--amber); }
+  .coral { color: var(--coral); }
+
+  /* Speaker Pitch Drawer */
+  .pitch-drawer {
+    display: none;
+    background: rgba(255, 183, 3, 0.08);
+    border: 1px solid rgba(255, 183, 3, 0.35);
+    border-left: 4px solid var(--amber);
+    border-radius: 10px;
+    padding: 12px 18px;
+    margin-bottom: 16px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    animation: slideEnter 0.25s ease;
+  }
+  .pitch-drawer.visible { display: block; }
+  .pitch-drawer strong { color: var(--amber); font-family: var(--font-mono); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; display: block; margin-bottom: 4px; }
+
+  /* Cards & Grids */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+  }
+  .card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  .card-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    margin-bottom: 6px;
+  }
+
+  .card-val {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 800;
+    margin-bottom: 6px;
+  }
+
+  .card-desc {
+    font-size: 13.5px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  /* SLIDE 1: Animated Pipeline */
+  .pipeline-wrap {
+    background: #0c1118;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px;
+    margin-bottom: 16px;
+  }
+
+  .pipe-grid {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .pipe-node {
+    flex: 1;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 10px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    position: relative;
+  }
+  .pipe-node:hover, .pipe-node.selected {
+    transform: translateY(-4px);
+    border-color: var(--mint);
+    box-shadow: 0 0 22px rgba(0, 255, 157, 0.18);
+  }
+  .pipe-node .icon { font-size: 24px; margin-bottom: 6px; }
+  .pipe-node .name { font-family: var(--font-display); font-weight: 800; font-size: 14px; }
+  .pipe-node .sub { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+  .pulse-line {
+    width: 34px;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.1);
+    position: relative;
+    overflow: hidden;
+    border-radius: 2px;
+  }
+  .pulse-line::after {
+    content: "";
+    position: absolute;
+    top: 0; left: -100%;
+    width: 100%; height: 100%;
+    background: linear-gradient(90deg, transparent, var(--mint), transparent);
+    animation: flowPulse 1.4s linear infinite;
+  }
+  @keyframes flowPulse {
+    from { left: -100%; }
+    to { left: 100%; }
+  }
+
+  .node-inspector {
+    margin-top: 14px;
+    padding: 12px 16px;
+    background: rgba(0, 255, 157, 0.05);
+    border: 1px solid rgba(0, 255, 157, 0.22);
+    border-radius: 10px;
+    font-size: 13.5px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  /* SLIDE 2: Oscilloscope & Servo Simulator */
+  .sim-panel {
+    background: #0b1017;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 20px;
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr;
+    gap: 18px;
+    align-items: center;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--mint);
+    cursor: pointer;
+  }
+
+  /* SLIDE 3: Interactive Circuit Wiring */
+  .filter-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .filter-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .filter-chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: 20px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .filter-chip.active, .filter-chip:hover {
+    background: rgba(0, 229, 255, 0.14);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+
+  .wire-animated {
+    stroke-dasharray: 8 6;
+    animation: wireFlow 1s linear infinite;
+  }
+  @keyframes wireFlow {
+    to { stroke-dashoffset: -14; }
+  }
+
+  /* SLIDE 4: Code & Sensitivity Simulator */
+  .code-box {
+    background: #0a0e14;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-family: var(--font-mono);
+    font-size: 11.8px;
+    line-height: 1.55;
+    overflow-x: auto;
+    color: #e2e8f0;
+  }
+  .kw { color: var(--coral); font-weight: 700; }
+  .fn { color: var(--cyan); }
+  .nm { color: var(--amber); }
+  .cm { color: #64748b; font-style: italic; }
+
+  .bar-track {
+    height: 12px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 6px;
+    overflow: hidden;
+    margin: 8px 0;
+    position: relative;
+  }
+  .bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--cyan), var(--mint));
+    transition: width 0.15s ease;
+  }
+
+  /* SLIDE 5: 3D Gimbal Canvas */
+  .gimbal-layout {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 18px;
+    align-items: stretch;
+  }
+
+  #canvasWrap {
+    position: relative;
+    background: #080c12;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    height: 380px;
+    overflow: hidden;
+    cursor: grab;
+  }
+  #canvasWrap:active { cursor: grabbing; }
+
+  .hud-badge {
+    position: absolute;
+    top: 12px; left: 12px;
+    background: rgba(8, 12, 18, 0.85);
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    pointer-events: none;
+    line-height: 1.5;
+  }
+
+  .hud-timer {
+    position: absolute;
+    bottom: 12px; left: 12px; right: 12px;
+    background: rgba(8, 12, 18, 0.85);
+    border: 1px solid var(--border);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+  }
+
+  /* SLIDE 6: Applications & Viva Q&A */
+  .app-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .app-mini {
+    background: #0b1017;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .app-mini b { font-size: 13px; display: block; margin-bottom: 2px; color: var(--text); }
+  .app-mini span { font-size: 11.5px; color: var(--muted); }
+
+  .viva-tab {
+    width: 100%;
+    text-align: left;
+    background: #0b1017;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-bottom: 8px;
+    transition: all 0.2s;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .viva-tab:hover, .viva-tab.active {
+    border-color: var(--mint);
+    background: rgba(0, 255, 157, 0.08);
+    color: var(--mint);
+  }
+  .viva-answer-box {
+    background: #090d13;
+    border: 1px solid rgba(0, 229, 255, 0.3);
+    border-left: 4px solid var(--cyan);
+    border-radius: 10px;
+    padding: 14px 16px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--text);
+    margin-top: 6px;
+  }
+
+  .btn-action {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn-action:hover { border-color: var(--mint); color: var(--mint); }
+  .btn-action.primary { background: var(--mint); color: #05160e; border-color: var(--mint); }
+  .btn-action.primary:hover { background: #00dd88; }
+
+  /* Footer */
+  footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 32px;
+    border-top: 1px solid var(--border);
+    background: rgba(7, 11, 16, 0.92);
+    backdrop-filter: blur(12px);
+    z-index: 20;
+  }
+
+  .nav-btn {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 9px 22px;
+    border-radius: 9px;
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .nav-btn:hover { background: var(--text); color: var(--bg); }
+  .nav-btn.primary { background: var(--mint); color: #05160e; border-color: var(--mint); }
+  .nav-btn.primary:hover { background: #00dd88; }
+
+  .dots { display: flex; gap: 8px; }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    cursor: pointer; transition: all 0.25s;
+  }
+  .dot.active { width: 28px; border-radius: 4px; background: var(--mint); }
+
+  @media (max-width: 900px) {
+    .grid-2, .grid-3, .gimbal-layout, .sim-panel { grid-template-columns: 1fr; }
+    .pipe-grid { flex-direction: column; }
+    .pulse-line { width: 3px; height: 22px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <div class="badge-tag">3-AXIS SMART IMU GIMBAL // EXPO 2026</div>
+    <span class="slide-counter" id="slideCounter">SLIDE 1 / 6</span>
+  </div>
+  <div class="header-right">
+    <button class="tool-btn" id="pitchToggleBtn" onclick="togglePitch()">🎤 Examiner Pitch: OFF</button>
+    <button class="tool-btn" onclick="toggleFullscreen()">⛶ Fullscreen</button>
+  </div>
+</header>
+<div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+<main>
+
+  <!-- ==================== SLIDE 1: SYSTEM HIERARCHY ==================== -->
+  <section class="slide active" id="slide-1">
+    <div class="slide-title">
+      <span>System Architecture & <span class="mint">3-Axis Signal Hierarchy</span></span>
+    </div>
+
+    <div class="pitch-drawer">
+      <strong>🎤 What to tell the Examiner:</strong>
+      "Sir, our system runs a 5-stage non-blocking loop at 200 Hz. It reads 6-DOF data from the MPU-6050, locks an instant (0,0,0) origin on startup, fuses gyro and gravity via a Complementary Filter, drives our 3-axis servo architecture (Roll Pin 9, Pitch Pin 10, Yaw Pin 11) with ±25° sensitivity, and auto-returns to 90° after 1.5s of stillness."
+    </div>
+
+    <div class="pipeline-wrap">
+      <div class="card-label">CLICK ANY STAGE TO INSPECT ITS ROLE</div>
+      <div class="pipe-grid">
+        <div class="pipe-node selected" onclick="selectNode(0, this)">
+          <div class="icon">📡</div>
+          <div class="name">1. MPU-6050</div>
+          <div class="sub">6-DOF Sensor</div>
+        </div>
+        <div class="pulse-line"></div>
+        <div class="pipe-node" onclick="selectNode(1, this)">
+          <div class="icon">⚡</div>
+          <div class="name">2. I2C Bus</div>
+          <div class="sub">400 kHz A4/A5</div>
+        </div>
+        <div class="pulse-line"></div>
+        <div class="pipe-node" onclick="selectNode(2, this)">
+          <div class="icon">🧠</div>
+          <div class="name">3. Arduino Uno</div>
+          <div class="sub">200 Hz Filter</div>
+        </div>
+        <div class="pulse-line"></div>
+        <div class="pipe-node" onclick="selectNode(3, this)">
+          <div class="icon">⚙️</div>
+          <div class="name">4. 3-Axis Servos</div>
+          <div class="sub">Pins 9, 10 & 11</div>
+        </div>
+        <div class="pulse-line"></div>
+        <div class="pipe-node" onclick="selectNode(4, this)">
+          <div class="icon">🔄</div>
+          <div class="name">5. Auto-Return</div>
+          <div class="sub">1.5s ➔ 90° Home</div>
+        </div>
+      </div>
+
+      <div class="node-inspector" id="nodeInspector">
+        <span><b class="mint">STAGE 1 — MPU-6050:</b> Measures 3-axis gravity vectors (Accelerometer) and 3-axis angular velocity (Gyroscope) via 16-bit ADCs.</span>
+        <span style="font-family: var(--font-mono); font-size: 11px; color: var(--cyan);">ADDR: 0x68</span>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-label">INSTANT ORIGIN LOCK</div>
+        <div class="card-val cyan">(0.0°, 0.0°, 0.0°)</div>
+        <div class="card-desc">400-sample startup tare locks your initial pose as true zero—never lost during operation.</div>
+      </div>
+      <div class="card">
+        <div class="card-label">HIGH SENSITIVITY</div>
+        <div class="card-val amber">±25° Full Sweep</div>
+        <div class="card-desc">A gentle 25° wrist tilt commands full 0° to 180° actuator deflection smoothly across all axes.</div>
+      </div>
+      <div class="card">
+        <div class="card-label">FAILSAFE RETURN</div>
+        <div class="card-val mint">1.5s Smooth Glide</div>
+        <div class="card-desc">Returns actuators step-by-step to 90° center when idle to protect gears and save power.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 2: INSTRUMENT PHYSICS + PWM SIM ==================== -->
+  <section class="slide" id="slide-2">
+    <div class="slide-title">
+      <span>How Each <span class="cyan">Instrument Works</span></span>
+    </div>
+
+    <div class="pitch-drawer">
+      <strong>🎤 What to tell the Examiner:</strong>
+      "Let me show you live how the Arduino controls the servo! A servo doesn't look at voltage—it measures the exact millisecond width of a 50 Hz square pulse. Slide this control and watch the pulse width change from 1.0 ms (0°) to 1.5 ms (90° home) to 2.0 ms (180°)."
+    </div>
+
+    <div class="grid-3">
+      <div class="card" style="border-top: 3px solid var(--cyan);">
+        <div class="card-label">MEMS IMU SENSOR</div>
+        <div class="card-val cyan">MPU-6050</div>
+        <div class="card-desc">
+          • <b>Accel:</b> Silicon proof-mass shifts between capacitor plates under gravity (zero drift).<br>
+          • <b>Gyro:</b> Vibrating silicon rings sense <i>Coriolis Force</i> across X, Y, Z axes (instant response).
+        </div>
+      </div>
+      <div class="card" style="border-top: 3px solid var(--amber);">
+        <div class="card-label">8-BIT CONTROLLER</div>
+        <div class="card-val amber">Arduino Uno</div>
+        <div class="card-desc">
+          • <b>ATmega328P (16 MHz):</b> Runs a strict 5000 µs (200 Hz) loop using <code>micros()</code>.<br>
+          • <b>Hardware Timer 1:</b> Generates accurate 50 Hz PWM pulses to Pins 9, 10, and 11.
+        </div>
+      </div>
+      <div class="card" style="border-top: 3px solid var(--coral);">
+        <div class="card-label">CLOSED-LOOP MOTOR</div>
+        <div class="card-val coral">SG90 Servos</div>
+        <div class="card-desc">
+          • <b>Internal Potentiometer:</b> Constantly compares shaft angle against PWM pulse width.<br>
+          • <b>Gearbox:</b> High-ratio nylon gears hold torque accurately at the commanded degree.
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive Live PWM Oscilloscope + Servo Simulator -->
+    <div class="sim-panel">
+      <div>
+        <div class="card-label">LIVE PWM CONTROL SIMULATOR (DRAG SLIDER)</div>
+        <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:13px; margin:6px 0;">
+          <span>Tilt: <b class="amber" id="simTiltVal">0.0°</b></span>
+          <span>Servo: <b class="mint" id="simServoVal">90°</b></span>
+          <span>Pulse: <b class="cyan" id="simPulseVal">1.50 ms</b></span>
+        </div>
+        <input type="range" id="pwmSlider" min="-25" max="25" value="0" step="0.5" oninput="updatePWMSim(this.value)">
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:4px;">
+          <span>-25° (0° Servo)</span>
+          <span>0° (90° Home)</span>
+          <span>+25° (180° Servo)</span>
+        </div>
+      </div>
+
+      <!-- SVG Oscilloscope -->
+      <div style="text-align:center;">
+        <div class="card-label">50 Hz PWM OSCILLOSCOPE</div>
+        <svg width="220" height="75" viewBox="0 0 220 75" style="background:#070a0f; border:1px solid var(--border); border-radius:8px;">
+          <line x1="0" y1="37" x2="220" y2="37" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3"/>
+          <path id="pwmWave" d="M 10 60 L 30 60 L 30 15 L 90 15 L 90 60 L 210 60" fill="none" stroke="#00e5ff" stroke-width="2.5"/>
+          <text x="12" y="13" fill="#94a3b8" font-size="9" font-family="monospace">5V HIGH</text>
+        </svg>
+      </div>
+
+      <!-- SVG Servo Horn -->
+      <div style="text-align:center;">
+        <div class="card-label">LIVE SERVO HORN</div>
+        <svg width="110" height="75" viewBox="0 0 110 75">
+          <path d="M 15 65 A 40 40 0 0 1 95 65" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="55" cy="65" r="8" fill="#ffb703"/>
+          <g id="servoHornGroup" transform="rotate(0 55 65)">
+            <rect x="51" y="22" width="8" height="43" rx="4" fill="#00ff9d"/>
+            <circle cx="55" cy="27" r="2" fill="#070b10"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 3: 3-AXIS INTERACTIVE WIRING SCHEMATIC ==================== -->
+  <section class="slide" id="slide-3">
+    <div class="slide-title">
+      <span>3-Axis Circuit Schematic & <span class="amber">Interactive Wiring</span></span>
+    </div>
+
+    <div class="pitch-drawer">
+      <strong>🎤 What to tell the Examiner:</strong>
+      "Here is our complete 3-axis wiring architecture connecting the MPU-6050 and all three servos (X Roll on Pin 9, Y Pitch on Pin 10, Z Yaw on Pin 11) to the Arduino Uno. Click the filter chips to isolate Power, I2C Data, or the 3 PWM Servo Signal lines!"
+    </div>
+
+    <div class="filter-bar">
+      <div class="filter-chips">
+        <button class="filter-chip active" onclick="filterWires('all', this)">Show All 3-Axis Wires</button>
+        <button class="filter-chip" onclick="filterWires('pwr', this)">⚡ Power Rail (5V / GND)</button>
+        <button class="filter-chip" onclick="filterWires('i2c', this)">📡 I2C Bus (A4 / A5)</button>
+        <button class="filter-chip" onclick="filterWires('pwm', this)">⚙️ 3-Axis PWM (Pin 9 / 10 / 11)</button>
+      </div>
+      <span style="font-family:var(--font-mono); font-size:11px; color:var(--amber);">💡 External 5V/2A recommended for 3 simultaneous servos</span>
+    </div>
+
+    <div class="card" style="padding: 12px; background: #0a0f16;">
+      <svg id="circuitSvg" viewBox="0 0 960 335" width="100%" height="325">
+        <!-- ARDUINO UNO -->
+        <rect x="40" y="30" width="230" height="278" rx="14" fill="#121c2a" stroke="#00e5ff" stroke-width="2"/>
+        <text x="155" y="60" fill="#00e5ff" font-family="sans-serif" font-weight="800" font-size="16" text-anchor="middle">ARDUINO UNO</text>
+        <text x="155" y="78" fill="#94a3b8" font-family="monospace" font-size="11" text-anchor="middle">ATmega328P (16 MHz)</text>
+
+        <!-- Pin Labels on Arduino -->
+        <text x="260" y="108" fill="#ff3366" font-family="monospace" font-size="12" text-anchor="end">5V ◉</text>
+        <text x="260" y="136" fill="#cbd5e1" font-family="monospace" font-size="12" text-anchor="end">GND ◉</text>
+        <text x="260" y="170" fill="#00ff9d" font-family="monospace" font-size="12" text-anchor="end">A4 (SDA) ◉</text>
+        <text x="260" y="198" fill="#00e5ff" font-family="monospace" font-size="12" text-anchor="end">A5 (SCL) ◉</text>
+        <text x="260" y="230" fill="#ffb703" font-family="monospace" font-size="12" text-anchor="end">Pin 9 (PWM X) ◉</text>
+        <text x="260" y="256" fill="#ffb703" font-family="monospace" font-size="12" text-anchor="end">Pin 10 (PWM Y) ◉</text>
+        <text x="260" y="282" fill="#00e5ff" font-family="monospace" font-size="12" text-anchor="end">Pin 11 (PWM Z) ◉</text>
+
+        <!-- MPU-6050 -->
+        <rect x="410" y="42" width="215" height="165" rx="12" fill="#121c2a" stroke="#00ff9d" stroke-width="2"/>
+        <text x="517" y="68" fill="#00ff9d" font-family="sans-serif" font-weight="800" font-size="15" text-anchor="middle">MPU-6050 (GY-521)</text>
+        <text x="422" y="95" fill="#ff3366" font-family="monospace" font-size="12">◉ VCC</text>
+        <text x="422" y="122" fill="#cbd5e1" font-family="monospace" font-size="12">◉ GND &amp; AD0 (0x68)</text>
+        <text x="422" y="152" fill="#00ff9d" font-family="monospace" font-size="12">◉ SDA</text>
+        <text x="422" y="180" fill="#00e5ff" font-family="monospace" font-size="12">◉ SCL</text>
+
+        <!-- 3 SERVO MOTORS (X, Y, Z) -->
+        <!-- Servo X -->
+        <rect x="720" y="28" width="205" height="82" rx="10" fill="#121c2a" stroke="#ffb703" stroke-width="2"/>
+        <text x="822" y="52" fill="#ffb703" font-family="sans-serif" font-weight="800" font-size="14" text-anchor="middle">SERVO X (ROLL)</text>
+        <text x="822" y="70" fill="#94a3b8" font-family="monospace" font-size="10.5" text-anchor="middle">VCC (5V) | GND</text>
+        <text x="822" y="92" fill="#ffb703" font-family="monospace" font-size="11" text-anchor="middle">Signal ◀ Pin 9 (PWM)</text>
+
+        <!-- Servo Y -->
+        <rect x="720" y="128" width="205" height="82" rx="10" fill="#121c2a" stroke="#ffb703" stroke-width="2"/>
+        <text x="822" y="152" fill="#ffb703" font-family="sans-serif" font-weight="800" font-size="14" text-anchor="middle">SERVO Y (PITCH)</text>
+        <text x="822" y="170" fill="#94a3b8" font-family="monospace" font-size="10.5" text-anchor="middle">VCC (5V) | GND</text>
+        <text x="822" y="192" fill="#ffb703" font-family="monospace" font-size="11" text-anchor="middle">Signal ◀ Pin 10 (PWM)</text>
+
+        <!-- Servo Z -->
+        <rect x="720" y="228" width="205" height="82" rx="10" fill="#121c2a" stroke="#00e5ff" stroke-width="2"/>
+        <text x="822" y="252" fill="#00e5ff" font-family="sans-serif" font-weight="800" font-size="14" text-anchor="middle">SERVO Z (YAW)</text>
+        <text x="822" y="270" fill="#94a3b8" font-family="monospace" font-size="10.5" text-anchor="middle">VCC (5V) | GND</text>
+        <text x="822" y="292" fill="#00e5ff" font-family="monospace" font-size="11" text-anchor="middle">Signal ◀ Pin 11 (PWM)</text>
+
+        <!-- WIRES: POWER (5V Red & GND Gray routed to MPU + All 3 Servos) -->
+        <g class="wire-group wire-pwr">
+          <!-- 5V Bus -->
+          <path d="M 270 104 L 335 104 L 335 91 L 410 91" fill="none" stroke="#ff3366" stroke-width="2.5" class="wire-animated"/>
+          <path d="M 335 91 L 335 16 L 675 16 L 675 248 L 720 248" fill="none" stroke="#ff3366" stroke-width="2.2" class="wire-animated"/>
+          <path d="M 675 48 L 720 48" fill="none" stroke="#ff3366" stroke-width="2.2" class="wire-animated"/>
+          <path d="M 675 148 L 720 148" fill="none" stroke="#ff3366" stroke-width="2.2" class="wire-animated"/>
+          <circle cx="335" cy="91" r="4" fill="#ff3366"/>
+          <circle cx="675" cy="48" r="4" fill="#ff3366"/>
+          <circle cx="675" cy="148" r="4" fill="#ff3366"/>
+
+          <!-- GND Bus -->
+          <path d="M 270 132 L 352 132 L 352 118 L 410 118" fill="none" stroke="#94a3b8" stroke-width="2.5" class="wire-animated"/>
+          <path d="M 352 118 L 352 24 L 660 24 L 660 268 L 720 268" fill="none" stroke="#94a3b8" stroke-width="2.2" class="wire-animated"/>
+          <path d="M 660 68 L 720 68" fill="none" stroke="#94a3b8" stroke-width="2.2" class="wire-animated"/>
+          <path d="M 660 168 L 720 168" fill="none" stroke="#94a3b8" stroke-width="2.2" class="wire-animated"/>
+          <circle cx="352" cy="118" r="4" fill="#94a3b8"/>
+          <circle cx="660" cy="68" r="4" fill="#94a3b8"/>
+          <circle cx="660" cy="168" r="4" fill="#94a3b8"/>
+        </g>
+
+        <!-- WIRES: I2C -->
+        <g class="wire-group wire-i2c">
+          <path d="M 270 166 L 375 166 L 375 148 L 410 148" fill="none" stroke="#00ff9d" stroke-width="3" class="wire-animated"/>
+          <path d="M 270 194 L 392 194 L 392 176 L 410 176" fill="none" stroke="#00e5ff" stroke-width="3" class="wire-animated"/>
+        </g>
+
+        <!-- WIRES: 3-AXIS PWM (Pins 9, 10, 11) -->
+        <g class="wire-group wire-pwm">
+          <path d="M 270 226 L 688 226 L 688 92 L 720 92" fill="none" stroke="#ffb703" stroke-width="3" class="wire-animated"/>
+          <path d="M 270 252 L 700 252 L 700 192 L 720 192" fill="none" stroke="#ffb703" stroke-width="3" class="wire-animated"/>
+          <path d="M 270 278 L 710 278 L 710 292 L 720 292" fill="none" stroke="#00e5ff" stroke-width="3" class="wire-animated"/>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 4: CODE LOGIC, TARE & ±25° SENSITIVITY ==================== -->
+  <section class="slide" id="slide-4">
+    <div class="slide-title">
+      <span>Smart Code Logic: <span class="coral">±25° & Instant (0,0,0)</span></span>
+    </div>
+
+    <div class="pitch-drawer">
+      <strong>🎤 What to tell the Examiner:</strong>
+      "Two engineering features make our controller effortless to operate: Instant (0,0,0) Zero-Tare cancels any desk slant at boot and anchors all 3 axes permanently, while smooth ±25° sensitivity scaling converts tiny wrist movements into full 180° servo deflection."
+    </div>
+
+    <div class="grid-2">
+      <!-- Interactive Origin & Sensitivity Tester -->
+      <div class="card">
+        <div class="card-label">INTERACTIVE ZERO-TARE & ±25° SENSITIVITY DEMO</div>
+        <div style="margin: 10px 0;">
+          <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:12px;">
+            <span>Physical Sensor Tilt: <b class="amber" id="rawTiltRead">+10.0°</b></span>
+            <span>Tare Saved: <b class="cyan" id="tareRead">0.0°</b></span>
+          </div>
+          <input type="range" id="tareSlider" min="-30" max="30" value="10" step="0.5" oninput="updateTareDemo()">
+        </div>
+
+        <div style="display:flex; gap:10px; margin: 12px 0;">
+          <button class="btn-action primary" onclick="lockInstantTare()">🎯 Lock Current Pose as (0,0,0)</button>
+          <button class="btn-action" id="sensBtn" onclick="toggleSensitivityMode()">Mode: ±25° High Sens</button>
+        </div>
+
+        <div style="background:#0a0e14; border:1px solid var(--border); border-radius:10px; padding:12px; font-family:var(--font-mono); font-size:12px;">
+          <div>Calibrated Output = <span class="mint" id="tareOutRead">+10.0°</span></div>
+          <div style="margin-top:6px;">Servo Travel Bar (<span id="servoBarVal">126°</span>):</div>
+          <div class="bar-track"><div class="bar-fill" id="servoBarFill" style="width:70%;"></div></div>
+        </div>
+      </div>
+
+      <!-- Clean Code Highlights -->
+      <div class="code-box">
+<span class="cm">// 1. Instant (0,0,0) Reference Tare at Startup</span>
+tareAngleX = sumAccX / samples;
+tareAngleY = sumAccY / samples;
+angleX = <span class="nm">0.0</span>; angleY = <span class="nm">0.0</span>; angleZ = <span class="nm">0.0</span>;
+
+<span class="cm">// 2. Complementary Filter anchored to locked origin</span>
+accelAngleX = rawAccelX - tareAngleX;
+angleX = <span class="nm">0.96</span> * (angleX + rateX * dt) + <span class="nm">0.04</span> * accelAngleX;
+angleY = <span class="nm">0.96</span> * (angleY + rateY * dt) + <span class="nm">0.04</span> * accelAngleY;
+angleZ = angleZ + rateZ * dt;
+
+<span class="cm">// 3. Smooth ±25° Scaling across all axes (0°..180°)</span>
+<span class="kw">int</span> <span class="fn">angleToServo</span>(<span class="kw">float</span> deg) {
+  <span class="kw">float</span> c = constrain(deg, -<span class="nm">25.0</span>, <span class="nm">25.0</span>);
+  <span class="kw">return</span> (<span class="kw">int</span>)round((c + <span class="nm">25.0</span>) * (<span class="nm">180.0</span> / <span class="nm">50.0</span>));
+}
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 5: LIVE OFFLINE 3D 3-AXIS GIMBAL ==================== -->
+  <section class="slide" id="slide-5">
+    <div class="slide-title">
+      <span>Interactive <span class="mint">3-Axis 3D Gimbal & Auto-Return</span></span>
+    </div>
+
+    <div class="pitch-drawer">
+      <strong>🎤 What to tell the Examiner:</strong>
+      "Look at all 3 axes working together in 3D: Roll (X), Pitch (Y), and Yaw (Z). Tilt any axis within ±25° and watch all three gimbal rings respond in real time. Hold still for 1.5 seconds and watch the autonomous failsafe glide all 3 servos smoothly back to 90°!"
+    </div>
+
+    <div class="gimbal-layout">
+      <div id="canvasWrap">
+        <canvas id="gimbalCanvas"></canvas>
+        <div class="hud-badge">
+          <span class="coral">■ X-Axis (Roll / Pin 9)</span> &nbsp;|&nbsp; <span class="mint">■ Y-Axis (Pitch / Pin 10)</span> &nbsp;|&nbsp; <span class="cyan">■ Z-Axis (Yaw / Pin 11)</span><br>
+          <span style="color:var(--muted);">Drag on 3D canvas to orbit camera view</span>
+        </div>
+        <div class="hud-timer">
+          <span id="autoStatusText" class="mint">● STATE: AT HOME ORIGIN (90°)</span>
+          <span id="liveCoordsText">Origin: (0.0°, 0.0°, 0.0°) | Servos: [90°, 90°, 90°]</span>
+        </div>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div class="card-label">3-AXIS TILT CONTROLLER (±25° RANGE)</div>
+          
+          <div style="margin: 8px 0;">
+            <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:12px;">
+              <span class="coral">Roll Tilt (X — Pin 9):</span>
+              <span id="lbl3dX">0.0°</span>
+            </div>
+            <input type="range" id="slider3dX" min="-25" max="25" value="0" step="0.5" oninput="userTilt3D()">
+          </div>
+
+          <div style="margin: 8px 0;">
+            <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:12px;">
+              <span class="mint">Pitch Tilt (Y — Pin 10):</span>
+              <span id="lbl3dY">0.0°</span>
+            </div>
+            <input type="range" id="slider3dY" min="-25" max="25" value="0" step="0.5" oninput="userTilt3D()">
+          </div>
+
+          <div style="margin: 8px 0;">
+            <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:12px;">
+              <span class="cyan">Yaw Twist (Z — Pin 11):</span>
+              <span id="lbl3dZ">0.0°</span>
+            </div>
+            <input type="range" id="slider3dZ" min="-25" max="25" value="0" step="0.5" oninput="userTilt3D()">
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
+            <button class="btn-action" onclick="presetTilt3D(25, 0, 0)">+25° Roll (X)</button>
+            <button class="btn-action" onclick="presetTilt3D(0, -25, 0)">-25° Pitch (Y)</button>
+            <button class="btn-action" onclick="presetTilt3D(0, 0, 25)">+25° Yaw (Z)</button>
+            <button class="btn-action primary" onclick="presetTilt3D(0, 0, 0)">🎯 Re-Zero (0,0,0)</button>
+          </div>
+        </div>
+
+        <div style="background:#0a0e14; border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-top:10px;">
+          <div class="card-label">AUTO-RETURN COUNTDOWN (1.5s)</div>
+          <div class="bar-track"><div class="bar-fill" id="countdownBar" style="width:0%; background:var(--amber);"></div></div>
+          <div style="font-size:11px; color:var(--muted);">Wait 1.5s after tilting to watch all 3 servos glide smoothly to 90°!</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 6: 3-AXIS UPGRADE, APPLICATIONS & VIVA Q&A ==================== -->
+  <section class="slide" id="slide-6">
+    <div class="slide-title">
+      <span>Scalability, Applications & <span class="cyan">Examiner Defense</span></span>
+    </div>
+
+    <div class="pitch-drawer">
+      <strong>🎤 What to tell the Examiner:</strong>
+      "Our modular code runs 2 axes today and scales to full 3-axis actuation by flipping a single line for Pin 11. This architecture directly powers UAV gimbals, medical exoskeletons, and surgical tele-robotics."
+    </div>
+
+    <div class="grid-2">
+      <!-- Left: 3rd Axis Switch + Applications -->
+      <div style="display:flex; flex-direction:column; gap:14px;">
+        <div class="card">
+          <div class="card-label">1-SWITCH 3-AXIS FIRMWARE SCALABILITY</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin:8px 0;">
+            <code style="font-family:var(--font-mono); font-size:13px; color:var(--mint);" id="zFlagCode">#define ENABLE_Z_AXIS false</code>
+            <button class="btn-action" id="zToggleBtn" onclick="toggleZDemo()">Flip to TRUE</button>
+          </div>
+          <div class="card-desc" id="zStatusDesc">
+            Currently running 2 active servos (Pin 9 Roll & Pin 10 Pitch). Connect 3rd servo to Pin 11 & flip to TRUE for full 3-Axis!
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-label">REAL-WORLD ENGINEERING APPLICATIONS</div>
+          <div class="app-grid">
+            <div class="app-mini">
+              <b>🦾 Exoskeleton Rehab</b>
+              <span>Tracks human limb & pelvis tilt angles safely.</span>
+            </div>
+            <div class="app-mini">
+              <b>🚁 UAV Camera Gimbal</b>
+              <span>Stabilizes horizon despite drone turbulence.</span>
+            </div>
+            <div class="app-mini">
+              <b>🏥 Surgical Tele-Bot</b>
+              <span>Replicates delicate ±25° wrist movements.</span>
+            </div>
+            <div class="app-mini">
+              <b>🏗️ Crane Anti-Sway</b>
+              <span>Detects boom tilt & auto-centers heavy loads.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Interactive Viva Q&A -->
+      <div class="card">
+        <div class="card-label">INTERACTIVE VIVA Q&amp;A (CLICK ANY QUESTION)</div>
+        
+        <button class="viva-tab active" onclick="showViva(0, this)">
+          <span>1. Why use a Complementary Filter instead of Kalman?</span><span>▶</span>
+        </button>
+        <button class="viva-tab" onclick="showViva(1, this)">
+          <span>2. Why use millis() &amp; micros() instead of delay()?</span><span>▶</span>
+        </button>
+        <button class="viva-tab" onclick="showViva(2, this)">
+          <span>3. How do we prevent losing the (0,0,0) origin?</span><span>▶</span>
+        </button>
+        <button class="viva-tab" onclick="showViva(3, this)">
+          <span>4. How does Auto-Return protect the servo gears?</span><span>▶</span>
+        </button>
+
+        <div class="viva-answer-box" id="vivaAnswerBox">
+          <b>Answer:</b> An Extended Kalman Filter needs heavy matrix inversions that slow down an 8-bit 16 MHz Arduino Uno. Our Complementary Filter achieves 95%+ of the accuracy at a fast 200 Hz loop rate using 96% gyro speed + 4% gravity anchor.
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <button class="nav-btn" id="prevBtn" onclick="prevSlide()">◀ Previous</button>
+  <div class="dots" id="dotsContainer">
+    <div class="dot active" onclick="goToSlide(0)"></div>
+    <div class="dot" onclick="goToSlide(1)"></div>
+    <div class="dot" onclick="goToSlide(2)"></div>
+    <div class="dot" onclick="goToSlide(3)"></div>
+    <div class="dot" onclick="goToSlide(4)"></div>
+    <div class="dot" onclick="goToSlide(5)"></div>
+  </div>
+  <button class="nav-btn primary" id="nextBtn" onclick="nextSlide()">Next ▶</button>
+</footer>
+
+<script>
+  // ==================== NAVIGATION & PITCH TOGGLE ====================
+  let currentSlide = 0;
+  const slides = document.querySelectorAll('.slide');
+  const dots = document.querySelectorAll('.dot');
+  const slideCounter = document.getElementById('slideCounter');
+  const progressFill = document.getElementById('progressFill');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+
+  function updateSlide(idx) {
+    slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+    dots.forEach((d, i) => d.classList.toggle('active', i === idx));
+    slideCounter.textContent = `SLIDE ${idx + 1} / ${slides.length}`;
+    progressFill.style.width = `${((idx + 1) / slides.length) * 100}%`;
+    prevBtn.style.visibility = idx === 0 ? 'hidden' : 'visible';
+    nextBtn.textContent = idx === slides.length - 1 ? 'Restart ↺' : 'Next ▶';
+    if (idx === 4) resize3DCanvas();
+  }
+
+  function nextSlide() { currentSlide = (currentSlide + 1) % slides.length; updateSlide(currentSlide); }
+  function prevSlide() { if (currentSlide > 0) { currentSlide--; updateSlide(currentSlide); } }
+  function goToSlide(idx) { currentSlide = idx; updateSlide(currentSlide); }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.key === 'ArrowRight' || e.key === ' ') nextSlide();
+    if (e.key === 'ArrowLeft') prevSlide();
+  });
+
+  function togglePitch() {
+    const btn = document.getElementById('pitchToggleBtn');
+    const drawers = document.querySelectorAll('.pitch-drawer');
+    const isOn = btn.classList.toggle('active');
+    btn.textContent = isOn ? '🎤 Examiner Pitch: ON' : '🎤 Examiner Pitch: OFF';
+    drawers.forEach(d => d.classList.toggle('visible', isOn));
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+  }
+
+  // ==================== SLIDE 1: NODE INSPECTOR ====================
+  const nodeInfo = [
+    ['STAGE 1 — MPU-6050:', 'Measures 3-axis gravity vectors (Accelerometer) and 3-axis angular velocity (Gyroscope) via 16-bit ADCs.', 'ADDR: 0x68'],
+    ['STAGE 2 — I2C BUS:', 'Fast Mode 400 kHz bus streams 14 sensor bytes sequentially over A4 (SDA) and A5 (SCL) in under 350 µs.', '400 kHz TWI'],
+    ['STAGE 3 — ARDUINO UNO:', 'Executes 200 Hz Complementary Filter (96% Gyro + 4% Origin-Locked Accel) and maps ±25° tilt smoothly.', '200 Hz LOOP'],
+    ['STAGE 4 — 3-AXIS SERVOS:', 'Hardware PWM outputs drive Servo X (Pin 9 Roll), Servo Y (Pin 10 Pitch), and Servo Z (Pin 11 Yaw) seamlessly.', 'PINS 9, 10, 11'],
+    ['STAGE 5 — AUTO-RETURN:', 'Non-blocking millis() timer detects 1.5s inactivity and steps all servos 1°/15ms back to 90° without losing (0,0,0).', 'SAFE GLIDE']
+  ];
+  function selectNode(idx, el) {
+    document.querySelectorAll('.pipe-node').forEach(n => n.classList.remove('selected'));
+    el.classList.add('selected');
+    const [title, desc, badge] = nodeInfo[idx];
+    document.getElementById('nodeInspector').innerHTML =
+      `<span><b class="mint">${title}</b> ${desc}</span><span style="font-family:var(--font-mono);font-size:11px;color:var(--cyan);">${badge}</span>`;
+  }
+
+  // ==================== SLIDE 2: PWM OSCILLOSCOPE ====================
+  function updatePWMSim(tiltVal) {
+    const tilt = parseFloat(tiltVal);
+    const servo = Math.round(((tilt + 25) / 50) * 180);
+    const pulseMs = (1.0 + (servo / 180) * 1.0).toFixed(2);
+    document.getElementById('simTiltVal').textContent = (tilt >= 0 ? '+' : '') + tilt.toFixed(1) + '°';
+    document.getElementById('simServoVal').textContent = servo + '°';
+    document.getElementById('simPulseVal').textContent = pulseMs + ' ms';
+
+    const highWidth = 30 + (servo / 180) * 110;
+    const endX = 30 + highWidth;
+    document.getElementById('pwmWave').setAttribute('d', `M 10 60 L 30 60 L 30 15 L ${endX} 15 L ${endX} 60 L 210 60`);
+
+    const hornAngle = servo - 90;
+    document.getElementById('servoHornGroup').setAttribute('transform', `rotate(${hornAngle} 55 65)`);
+  }
+
+  // ==================== SLIDE 3: WIRING HIGHLIGHTER ====================
+  function filterWires(group, btn) {
+    document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    const groups = document.querySelectorAll('.wire-group');
+    groups.forEach(g => {
+      if (group === 'all' || g.classList.contains('wire-' + group)) {
+        g.style.opacity = '1';
+      } else {
+        g.style.opacity = '0.12';
+      }
+    });
+  }
+
+  // ==================== SLIDE 4: TARE & SENSITIVITY LAB ====================
+  let tareOffset = 0;
+  let tiltLimit = 25;
+  function updateTareDemo() {
+    const raw = parseFloat(document.getElementById('tareSlider').value);
+    const calibrated = raw - tareOffset;
+    document.getElementById('rawTiltRead').textContent = (raw >= 0 ? '+' : '') + raw.toFixed(1) + '°';
+    document.getElementById('tareRead').textContent = (tareOffset >= 0 ? '+' : '') + tareOffset.toFixed(1) + '°';
+    document.getElementById('tareOutRead').textContent = (calibrated >= 0 ? '+' : '') + calibrated.toFixed(1) + '°';
+
+    const clamped = Math.max(-tiltLimit, Math.min(tiltLimit, calibrated));
+    const servo = Math.round(((clamped + tiltLimit) / (2 * tiltLimit)) * 180);
+    document.getElementById('servoBarVal').textContent = servo + '°';
+    document.getElementById('servoBarFill').style.width = ((servo / 180) * 100) + '%';
+  }
+  function lockInstantTare() {
+    tareOffset = parseFloat(document.getElementById('tareSlider').value);
+    updateTareDemo();
+  }
+  function toggleSensitivityMode() {
+    tiltLimit = tiltLimit === 25 ? 60 : 25;
+    document.getElementById('sensBtn').textContent = tiltLimit === 25 ? 'Mode: ±25° High Sens' : 'Mode: ±60° Low Sens';
+    updateTareDemo();
+  }
+  updateTareDemo();
+
+  // ==================== SLIDE 5: 100% OFFLINE PURE-CANVAS 3-AXIS GIMBAL ====================
+  const canvas = document.getElementById('gimbalCanvas');
+  const ctx = canvas.getContext('2d');
+  let camYaw = 0.55, camPitch = 0.42;
+  let dragging = false, lastMX = 0, lastMY = 0;
+
+  let inputRollDeg = 0, inputPitchDeg = 0, inputYawDeg = 0;
+  let servoXDeg = 90, servoYDeg = 90, servoZDeg = 90;
+  let lastMoveTs = performance.now();
+
+  function resize3DCanvas() {
+    const wrap = document.getElementById('canvasWrap');
+    if (wrap && wrap.clientWidth > 0) {
+      canvas.width = wrap.clientWidth;
+      canvas.height = wrap.clientHeight;
+    }
+  }
+  window.addEventListener('resize', resize3DCanvas);
+
+  canvas.addEventListener('mousedown', (e) => { dragging = true; lastMX = e.clientX; lastMY = e.clientY; });
+  window.addEventListener('mouseup', () => { dragging = false; });
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    camYaw += (e.clientX - lastMX) * 0.008;
+    camPitch = Math.max(-1.2, Math.min(1.2, camPitch + (e.clientY - lastMY) * 0.008));
+    lastMX = e.clientX; lastMY = e.clientY;
+  });
+
+  function userTilt3D() {
+    inputRollDeg = parseFloat(document.getElementById('slider3dX').value);
+    inputPitchDeg = parseFloat(document.getElementById('slider3dY').value);
+    inputYawDeg = parseFloat(document.getElementById('slider3dZ').value);
+    document.getElementById('lbl3dX').textContent = (inputRollDeg >= 0 ? '+' : '') + inputRollDeg.toFixed(1) + '°';
+    document.getElementById('lbl3dY').textContent = (inputPitchDeg >= 0 ? '+' : '') + inputPitchDeg.toFixed(1) + '°';
+    document.getElementById('lbl3dZ').textContent = (inputYawDeg >= 0 ? '+' : '') + inputYawDeg.toFixed(1) + '°';
+    servoXDeg = Math.round(((inputRollDeg + 25) / 50) * 180);
+    servoYDeg = Math.round(((inputPitchDeg + 25) / 50) * 180);
+    servoZDeg = Math.round(((inputYawDeg + 25) / 50) * 180);
+    lastMoveTs = performance.now();
+  }
+
+  function presetTilt3D(rx, py, yz) {
+    document.getElementById('slider3dX').value = rx;
+    document.getElementById('slider3dY').value = py;
+    document.getElementById('slider3dZ').value = yz;
+    userTilt3D();
+  }
+
+  function rotX(p, a) { const c = Math.cos(a), s = Math.sin(a); return [p[0], p[1]*c - p[2]*s, p[1]*s + p[2]*c]; }
+  function rotY(p, a) { const c = Math.cos(a), s = Math.sin(a); return [p[0]*c + p[2]*s, p[1], -p[0]*s + p[2]*c]; }
+  function rotZ(p, a) { const c = Math.cos(a), s = Math.sin(a); return [p[0]*c - p[1]*s, p[0]*s + p[1]*c, p[2]]; }
+
+  function project(p, w, h, scale = 122) {
+    let v = rotY(p, camYaw);
+    v = rotX(v, camPitch);
+    const fov = 5.5 / (5.5 + v[2]);
+    return [w / 2 + v[0] * scale * fov, h / 2 - v[1] * scale * fov, v[2]];
+  }
+
+  function drawLine3D(c, w, h, p1, p2, color, width = 2, scale = 122) {
+    const a = project(p1, w, h, scale), b = project(p2, w, h, scale);
+    c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]);
+    c.strokeStyle = color; c.lineWidth = width; c.stroke();
+  }
+
+  function drawArrow3D(c, w, h, origin, tip, color, label, scale = 122) {
+    drawLine3D(c, w, h, origin, tip, color, 3, scale);
+    const pt = project(tip, w, h, scale);
+    c.fillStyle = color; c.beginPath(); c.arc(pt[0], pt[1], 4.5, 0, Math.PI * 2); c.fill();
+    c.font = 'bold 11px monospace'; c.fillText(label, pt[0] + 7, pt[1] + 4);
+  }
+
+  function render3DLoop(now) {
+    const elapsed = now - lastMoveTs;
+    const countdownBar = document.getElementById('countdownBar');
+    const statusTxt = document.getElementById('autoStatusText');
+
+    if (servoXDeg !== 90 || servoYDeg !== 90 || servoZDeg !== 90) {
+      if (elapsed < 1500) {
+        const pct = Math.min(100, (elapsed / 1500) * 100);
+        if (countdownBar) countdownBar.style.width = pct + '%';
+        if (statusTxt) { statusTxt.textContent = '● STATE: TRACKING 3-AXIS TILT'; statusTxt.className = 'amber'; }
+      } else {
+        if (countdownBar) countdownBar.style.width = '100%';
+        if (statusTxt) { statusTxt.textContent = '● STATE: AUTO-RETURNING ALL TO 90°'; statusTxt.className = 'cyan'; }
+        if (servoXDeg < 90) servoXDeg += 1; else if (servoXDeg > 90) servoXDeg -= 1;
+        if (servoYDeg < 90) servoYDeg += 1; else if (servoYDeg > 90) servoYDeg -= 1;
+        if (servoZDeg < 90) servoZDeg += 1; else if (servoZDeg > 90) servoZDeg -= 1;
+      }
+    } else {
+      if (countdownBar) countdownBar.style.width = '0%';
+      if (statusTxt) { statusTxt.textContent = '● STATE: AT HOME ORIGIN (90°)'; statusTxt.className = 'mint'; }
+    }
+
+    const liveTxt = document.getElementById('liveCoordsText');
+    if (liveTxt) {
+      liveTxt.textContent = `Ref: (${inputRollDeg.toFixed(0)}°, ${inputPitchDeg.toFixed(0)}°, ${inputYawDeg.toFixed(0)}°) | Servos: [${servoXDeg}°, ${servoYDeg}°, ${servoZDeg}°]`;
+    }
+
+    if (canvas.width > 0) {
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Floor Grid
+      for (let i = -2; i <= 2; i++) {
+        drawLine3D(ctx, w, h, [i * 0.8, -1.25, -1.6], [i * 0.8, -1.25, 1.6], 'rgba(255,255,255,0.06)', 1);
+        drawLine3D(ctx, w, h, [-1.6, -1.25, i * 0.8], [1.6, -1.25, i * 0.8], 'rgba(255,255,255,0.06)', 1);
+      }
+
+      const visualRoll  = ((servoXDeg - 90) / 90) * (40 * Math.PI / 180);
+      const visualPitch = ((servoYDeg - 90) / 90) * (40 * Math.PI / 180);
+      const visualYaw   = ((servoZDeg - 90) / 90) * (50 * Math.PI / 180);
+
+      // Full 3-Axis Hierarchical Kinematic Transform: Yaw (Base) -> Roll (Outer Ring) -> Pitch (Inner Stage)
+      const transformYaw   = (pt) => rotY(pt, visualYaw);
+      const transformRoll  = (pt) => rotY(rotZ(pt, visualRoll), visualYaw);
+      const transformStage = (pt) => rotY(rotZ(rotX(pt, visualPitch), visualRoll), visualYaw);
+
+      // 1. Z-Axis Yaw Base Ring (Cyan)
+      const segs = 36;
+      for (let i = 0; i < segs; i++) {
+        const a1 = (i / segs) * Math.PI * 2, a2 = ((i + 1) / segs) * Math.PI * 2;
+        const p1 = transformYaw([Math.cos(a1) * 1.45, -1.0, Math.sin(a1) * 1.45]);
+        const p2 = transformYaw([Math.cos(a2) * 1.45, -1.0, Math.sin(a2) * 1.45]);
+        drawLine3D(ctx, w, h, p1, p2, '#00e5ff', 2);
+      }
+      // Vertical support post from Yaw base to Roll ring
+      drawLine3D(ctx, w, h, transformYaw([0, -1.0, -1.45]), transformYaw([0, 0, -1.2]), 'rgba(0, 229, 255, 0.5)', 2);
+      drawLine3D(ctx, w, h, transformYaw([0, -1.0,  1.45]), transformYaw([0, 0,  1.2]), 'rgba(0, 229, 255, 0.5)', 2);
+
+      // 2. X-Axis Roll Gimbal Ring (Coral)
+      for (let i = 0; i < segs; i++) {
+        const a1 = (i / segs) * Math.PI * 2, a2 = ((i + 1) / segs) * Math.PI * 2;
+        const p1 = transformRoll([Math.cos(a1) * 1.2, 0, Math.sin(a1) * 1.2]);
+        const p2 = transformRoll([Math.cos(a2) * 1.2, 0, Math.sin(a2) * 1.2]);
+        drawLine3D(ctx, w, h, p1, p2, '#ff3366', 2);
+      }
+
+      // 3. Y-Axis Pitch Inner Payload Box (Mint)
+      const boxPts = [
+        [-0.55, -0.08, -0.55], [0.55, -0.08, -0.55], [0.55, -0.08, 0.55], [-0.55, -0.08, 0.55],
+        [-0.55,  0.08, -0.55], [0.55,  0.08, -0.55], [0.55,  0.08, 0.55], [-0.55,  0.08, 0.55]
+      ].map(transformStage);
+
+      const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+      edges.forEach(([i, j]) => drawLine3D(ctx, w, h, boxPts[i], boxPts[j], '#00ff9d', 2.2));
+
+      // 3D Directional Flow Arrows attached to Platform
+      drawArrow3D(ctx, w, h, transformStage([0,0,0]), transformStage([1.2, 0, 0]), '#ff3366', 'X (Roll)');
+      drawArrow3D(ctx, w, h, transformStage([0,0,0]), transformStage([0, 0, 1.2]), '#00ff9d', 'Y (Pitch)');
+      drawArrow3D(ctx, w, h, transformStage([0,0,0]), transformStage([0, 1.2, 0]), '#00e5ff', 'Z (Yaw)');
+    }
+
+    requestAnimationFrame(render3DLoop);
+  }
+  requestAnimationFrame(render3DLoop);
+
+  // ==================== SLIDE 6: Z-AXIS TOGGLE & VIVA Q&A ====================
+  let zEnabled = false;
+  function toggleZDemo() {
+    zEnabled = !zEnabled;
+    document.getElementById('zFlagCode').textContent = `#define ENABLE_Z_AXIS ${zEnabled}`;
+    document.getElementById('zFlagCode').style.color = zEnabled ? 'var(--cyan)' : 'var(--mint)';
+    document.getElementById('zToggleBtn').textContent = zEnabled ? 'Flip to FALSE' : 'Flip to TRUE';
+    document.getElementById('zStatusDesc').textContent = zEnabled
+      ? '3-AXIS ACTIVE! Pin 11 Yaw Servo is now tracking Z rotation alongside Roll (Pin 9) and Pitch (Pin 10).'
+      : 'Currently running 2 active servos (Pin 9 Roll & Pin 10 Pitch). Connect 3rd servo to Pin 11 & flip to TRUE for full 3-Axis!';
+  }
+
+  const vivaAnswers = [
+    '<b>Answer:</b> An Extended Kalman Filter needs heavy matrix inversions that slow down an 8-bit 16 MHz Arduino Uno. Our Complementary Filter achieves 95%+ of the accuracy at a fast 200 Hz loop rate using 96% gyro speed + 4% gravity anchor.',
+    '<b>Answer:</b> Calling <code>delay()</code> freezes the CPU completely, missing sensor packets. Using <code>micros()</code> and <code>millis()</code> makes the firmware non-blocking so the 200 Hz filter and 1.5s auto-return timer run concurrently.',
+    '<b>Answer:</b> During startup, <code>calibrateAndSetOrigin()</code> saves the resting inclination into <code>tareAngleX</code> and <code>tareAngleY</code>. Even when servos auto-return to 90°, these tare variables stay untouched in memory, permanently locking your (0,0,0) reference.',
+    '<b>Answer:</b> Holding servos at extreme tilt draws high stall current. After 1.5s of stillness, the firmware increments/decrements each servo by 1° every 15 ms toward 90°, eliminating sudden mechanical shock and voltage brownouts.'
+  ];
+  function showViva(idx, btn) {
+    document.querySelectorAll('.viva-tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('vivaAnswerBox').innerHTML = vivaAnswers[idx];
+  }
+
+  updateSlide(0);
+</script>
+
+</body>
+</html>

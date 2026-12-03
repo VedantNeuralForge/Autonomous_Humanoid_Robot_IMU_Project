@@ -1,0 +1,249 @@
+MITS GWALIOR SDMS PROJECT PORTAL — READY-TO-COPY-PASTE ANSWERS
+Project Title: Implementation of Autonomous Humanoid Robot
+Team: Prashant Kushwaha (BTAI26O1091), Vedant Ramje (BTAI26O1148), Priyanshu Gour (BTAI26O1093)
+Mentor: Dr. Tej Singh | Session: July-Dec 2026
+
+NOTE BEFORE SUBMITTING:
+- Upload 2 to 5 images (< 512 KB each, with captions) across sections as required by SDMS.
+- Automated similarity check must be < 20%.
+
+======================================================================
+1.1 ABSTRACT (Limit: 250 words)
+======================================================================
+For an autonomous humanoid robot to maintain balance and replicate upper-body or joint orientation, it needs reliable real-time tilt sensing coupled with smooth actuator response. In this project, we built and tested the inertial orientation tracking and 3-axis servo actuation subsystem using an Arduino Uno (ATmega328P), an MPU-6050 6-DOF MEMS sensor, and three PWM servo motors covering Roll (X), Pitch (Y), and Yaw (Z).
+
+Raw accelerometer readings suffer from high-frequency vibration noise, while gyroscope integration drifts steadily over time. To solve both issues on an 8-bit microcontroller without heavy matrix math, we implemented a 200 Hz Complementary Filter combining 96% gyroscope rate integration with 4% gravity-based accelerometer correction. At startup, a 400-sample calibration routine measures gyro bias and locks whatever resting surface the unit sits on as an instant (0.0°, 0.0°, 0.0°) origin.
+
+Operator tilts within ±25° are scaled smoothly to 0°–180° servo positions on Pins 9, 10, and 11. When no movement above 0.6° occurs for 1.5 seconds, a non-blocking failsafe glides all three servos safely back to 90° center at 1° per 15 ms without erasing the original (0, 0, 0) reference. We also created an offline HTML 3D visualization tool and technical poster for live expo demonstration.
+
+======================================================================
+1.2 PROBLEM STATEMENT (Limit: 250 words)
+======================================================================
+Humanoid joint mechanisms and robotic gimbals rely on accurate orientation feedback, yet single-sensor setups fail under practical operating conditions. Relying only on an accelerometer causes jittery servo twitching whenever motors vibrate or move linearly. Relying only on a gyroscope causes the reference angle to drift away from true center within seconds.
+
+Beyond sensor noise, three practical usability problems came up during hardware testing:
+1. If a prototype rests on a slightly uneven table or uneven mounting bracket at power-on, gravity angles do not start at zero, making (0, 0) alignment difficult.
+2. Standard ±60° angle-to-servo mapping requires large, awkward wrist or joint tilts before the motors move noticeably.
+3. Holding servos at extreme tilt angles draws constant stall current, heating gears and risking Arduino Uno brownout resets, while blocking delay() calls freeze sensor sampling.
+
+There is a clear need for a lightweight, non-blocking control firmware that starts cleanly at (0, 0, 0), responds sharply to small ±25° tilts, protects servo gears during idle periods, and avoids memory-heavy filtering on low-cost microcontrollers.
+
+======================================================================
+1.3 OBJECTIVES (Limit: 250 words)
+======================================================================
+The main objectives of this project are:
+1. To interface an MPU-6050 6-axis IMU with an Arduino Uno over Fast Mode I2C (400 kHz) and safely read 14-byte accelerometer and gyroscope bursts without byte-order corruption.
+2. To implement a deterministic 200 Hz Complementary Filter (0.96 gyro / 0.04 accelerometer) that removes high-frequency vibration jitter and eliminates pitch/roll integration drift.
+3. To build an instant startup calibration and zero-tare routine (400 samples) that locks the initial resting pose as (0.0°, 0.0°, 0.0°) and allows manual re-zeroing via serial command ('z' or 'c').
+4. To map ergonomic ±25° tilt inputs smoothly to 0°–180° PWM outputs across three servo motors (Roll on Pin 9, Pitch on Pin 10, Yaw on Pin 11) using floating-point rounding.
+5. To design a non-blocking 1.5-second auto-return state machine that gently steps servos back to 90° center during inactivity while keeping the original (0, 0, 0) coordinate reference intact.
+6. To develop standalone visual documentation, including an offline interactive presentation and printable A3 showcase poster, to explain the hardware architecture clearly.
+
+======================================================================
+1.4 SCOPE & FEASIBILITY (Limit: 250 words)
+======================================================================
+Scope: The current implementation covers the 3-axis inertial sensing, sensor fusion, and closed-loop PWM joint actuation layer required for humanoid torso/pelvis stabilization or tele-operated robotic gimbals. It handles real-time Roll (X), Pitch (Y), and Yaw (Z) tracking, startup zero-taring, 4 Hz serial telemetry at 115200 baud, and idle servo centering. Full bipedal locomotion, inverse kinematics for multi-link legs, computer vision, and wireless telemetry are outside the current hardware build and marked for later expansion.
+
+Technical Feasibility: All core processing runs comfortably on an Arduino Uno (ATmega328P, 16 MHz, 2 KB SRAM) using only standard built-in <Wire.h> and <Servo.h> libraries. Because the Complementary Filter uses simple arithmetic instead of matrix inversions, the 200 Hz loop finishes well inside its 5 ms budget.
+
+Economic & Operational Feasibility: The bill of materials uses widely available, low-cost components (Arduino Uno, GY-521 MPU-6050 module, three standard PWM servos, and jumper wires). For safe 3-servo operation under load, powering the servos from an external 5V supply with common ground prevents USB voltage drops, making the setup practical and safe for lab testing and expo demos.
+
+======================================================================
+2.1 BACKGROUND & SURVEY (Limit: 400 words)
+======================================================================
+Humanoid robotics and assistive exoskeletons depend on Inertial Measurement Units (IMUs) to track limb orientation and torso balance relative to gravity. Micro-Electro-Mechanical Systems (MEMS) sensors such as the InvenSense MPU-6050 combine a 3-axis capacitive accelerometer and a 3-axis Coriolis vibratory gyroscope on a single chip with 16-bit analog-to-digital converters and an on-die Digital Low-Pass Filter (DLPF).
+
+In our early testing, we surveyed standard hobby and academic approaches to attitude estimation on 8-bit microcontrollers:
+1. Direct Accelerometer Trigonometric Estimation: Uses atan2 functions on gravity components (ax, ay, az). While simple and drift-free when stationary, any mechanical motor vibration or linear acceleration skews the gravity vector and creates erratic servo motion.
+2. Pure Gyroscope Integration: Integrates angular velocity (deg/s) over elapsed time dt. This tracks fast rotations cleanly, but minor bias voltage error causes unbounded angular drift over time, especially on the vertical Yaw (Z) axis where gravity provides no restoring reference.
+3. Extended Kalman Filtering (EKF) & DMP Firmware: Kalman filters provide optimal state estimation in noisy environments, and the MPU-6050 includes a proprietary Digital Motion Processor (DMP). However, full Kalman matrix multiplication consumes significant SRAM and CPU cycles on an ATmega328P, while proprietary DMP binary blobs reduce student visibility and tuning control over axis scaling and custom tare behavior.
+4. Complementary Filtering: Widely used in UAV flight controllers and balancing robots, a Complementary Filter acts simultaneously as a high-pass filter on the gyroscope and a low-pass filter on the accelerometer. This approach aligns well with an 8-bit Arduino Uno running real-time servo control.
+
+======================================================================
+2.2 EXISTING SYSTEMS & LIMITATIONS (Limit: 400 words)
+======================================================================
+Existing open-source Arduino MPU-6050 gimbal sketches and basic robotic joint controllers exhibit several practical drawbacks when deployed directly on physical hardware:
+
+1. Blocking Timing Loops: Many starter examples use delay() inside loop() to pace servo updates or wait periods. Calling delay() pauses CPU execution, misses incoming I2C data frames, distorts dt integration intervals, and makes multi-axis tracking feel jerky.
+2. Byte-Ordering Bugs in I2C Reads: A common pattern in online tutorials is writing (Wire.read() << 8) | Wire.read() on a single line. In C++, operand evaluation order around bitwise OR (|) is unspecified; AVR compilers can evaluate the right read before the left read, swapping high and low bytes and producing wild spikes.
+3. Lack of Persistent Tare & Recalibration dt Spikes: Standard sketches assume the IMU sits on a perfectly flat table (0.0°). Real mounting brackets have slight mechanical tilt. Moreover, recalibrating mid-run without resetting the loop timestamp causes dt to jump to over 1 second, throwing off filtered angles immediately.
+4. Coarse Integer Mapping & Large Tilt Limits: Default map() calls truncate floats to integers across wide ±60° or ±90° inputs. Small 1° hand movements either get lost or step the servo abruptly by several degrees.
+5. Continuous Stall Holding: Without an idle return routine, servos keep fighting load at maximum tilt angles until powered off, increasing heat and wear.
+
+======================================================================
+2.3 COMPARATIVE STUDY & PROPOSED WORK (Limit: 400 words)
+======================================================================
+Comparing the options from our background review:
+
+* Pure Accelerometer vs. Proposed Filter: Pure accelerometer tracking gives 0° drift when still but shakes whenever servos move. Our 200 Hz Complementary Filter (0.96 gyro + 0.04 accel) combined with the MPU-6050's internal ~44 Hz DLPF (0x1A = 0x03) isolates sensor readings from servo vibration.
+* Kalman Filter vs. Proposed Filter: A full Kalman filter demands heavy covariance matrix operations on an 8-bit MCU. Our Complementary Filter needs only a few floating-point operations per cycle, leaving ample CPU time for Servo.h PWM interrupts and serial output.
+* Existing Demo Code vs. Proposed Firmware: Instead of unsequenced Wire.read() expressions, our readMPU() function explicitly reads hi and lo bytes sequentially and verifies endTransmission and requestFrom == 14 return codes. Instead of wide ±60° integer mapping, our angleToServo() scales ±25° inputs smoothly with round().
+
+Proposed System Summary:
+We propose a deterministic 200 Hz Arduino Uno controller wired to an MPU-6050 (A4/A5) and three PWM servos (Pins 9, 10, 11). At startup, it runs a 400-sample calibrateAndSetOrigin() step that computes gyro bias and stores tareAngleX/tareAngleY so any initial posture becomes (0.0°, 0.0°, 0.0°). During operation, active tilts (> 0.6° change) move the servos immediately; 1.5 seconds of stillness smoothly returns all three servos to 90° while keeping the (0, 0, 0) origin intact.
+
+======================================================================
+3.1 FUNCTIONAL REQUIREMENTS (Limit: 400 words)
+======================================================================
+1. Sensor Initialization & Bus Verification: On power-up, the firmware must initialize 400 kHz I2C, verify device response at address 0x68, configure the MPU-6050 wake clock (0x6B = 0x01), set the ~44 Hz low-pass filter (0x1A = 0x03), and set sensor ranges to ±250°/s (0x1B = 0x00) and ±2g (0x1C = 0x00). If the IMU does not respond, it must halt safely and print an error message.
+2. Startup Calibration & Instant Zero-Tare: The system must sample 400 consecutive readings at startup to measure resting gyro biases (gyroBiasX/Y/Z) and resting tilt offsets (tareAngleX/Y), setting initial angles (angleX, angleY, angleZ) to (0.0, 0.0, 0.0) and centering all servos to 90°.
+3. Runtime Re-Zero Command: Sending 'z', 'Z', 'c', or 'C' over the Serial Monitor must re-run calibrateAndSetOrigin(), flush trailing newline characters, and reset loop timing cleanly.
+4. 3-Axis Angle Estimation: Every 5000 µs, the controller must compute Roll (X) and Pitch (Y) via Complementary Filtering and Yaw (Z) via deadbanded (0.5°/s) gyro integration.
+5. Proportional Servo Actuation: Tilts within ±25.0° must map smoothly to 0°–180° servo angles on Pin 9 (Roll), Pin 10 (Pitch), and Pin 11 (Yaw).
+6. Autonomous Idle Return: If no axis changes by more than 0.6° for 1500 ms, all three servos must step by 1° every 15 ms back to 90° without overwriting (0, 0, 0).
+7. Calm Serial Telemetry: Angles and servo positions must print every 250 ms (4 Hz) at 115200 baud with a 0.3° display deadband.
+
+======================================================================
+3.2 NON-FUNCTIONAL REQUIREMENTS (Limit: 400 words)
+======================================================================
+1. Real-Time Responsiveness: The control loop must run consistently at 200 Hz (5000 µs period) using unsigned micros() arithmetic without blocking delay() calls inside loop(), ensuring low latency between hand tilt and motor actuation.
+2. Memory Efficiency: Firmware must fit comfortably within the Arduino Uno's 32 KB flash and 2 KB SRAM limits by avoiding dynamic heap allocation (String objects) and using F() macro flash strings for serial messages.
+3. Reliability & Fault Tolerance: Failed I2C transactions (endTransmission != 0 or requestFrom != 14) must abort that cycle cleanly instead of feeding garbage register values into the angle filter. Sequential byte reads must guarantee consistent endianness across compiler optimization levels.
+4. Mechanical & Electrical Safety: Smooth 15 ms per-degree auto-return stepping is required to avoid sudden mechanical torque shocks on plastic/nylon gears. External 5V power with shared GND is specified for 3-servo simultaneous operation to prevent voltage dips and MCU brownouts.
+5. Usability & Readability: Serial output at 4 Hz ensures human-readable numbers during live debugging and evaluation, while ±25° sensitivity prevents operator wrist strain.
+6. Portability & Offline Readiness: Supporting presentation and simulation tools (HTML5/CSS/JS/Canvas) must run 100% offline in any modern web browser without requiring internet access or backend servers.
+
+======================================================================
+3.3 HARDWARE & SOFTWARE PREREQUISITES (Limit: 400 words)
+======================================================================
+Hardware Prerequisites:
+* Microcontroller Board: 1× Arduino Uno (ATmega328P, 5V operating voltage, USB Type-B cable for programming and serial monitoring).
+* Inertial Sensor: 1× MPU-6050 (GY-521 breakout module) with 6-DOF accelerometer/gyroscope and onboard 3.3V regulator.
+* Actuators: 3× standard 0°–180° PWM hobby servo motors (Pin 9 for X-Roll, Pin 10 for Y-Pitch, Pin 11 for Z-Yaw).
+* Power & Prototyping: Breadboard, jumper wires, and a 5V external DC supply (recommended when driving all 3 servos simultaneously, sharing common GND with Arduino Uno).
+* Mechanical Frame: Base mount and orthogonal pan-tilt brackets/horns to mount the servo axes and payload.
+
+Software & Development Prerequisites:
+* IDE: Arduino IDE (configured for Arduino Uno board and active COM port).
+* Embedded Libraries (Built-in): <Wire.h> (I2C/TWI driver) and <Servo.h> (Timer 1 PWM library). No third-party external libraries are required.
+* Serial Terminal: Arduino IDE Serial Monitor set to 115200 baud.
+* Documentation & Virtual Demo Stack: Any Chromium/Edge browser for viewing the standalone offline HTML presentation and A3 printable poster.
+
+======================================================================
+4.1 ARCHITECTURE DESCRIPTION (Limit: 400 words)
+======================================================================
+The system follows a four-layer closed-loop embedded control architecture running inside the Arduino Uno:
+
+1. Sensing Layer (MPU-6050 Hardware): Continuously samples 3-axis proper acceleration and 3-axis angular velocity through 16-bit ADCs filtered internally by a ~44 Hz Digital Low-Pass Filter. Data sits in consecutive registers 0x3B through 0x48.
+2. Acquisition & Conditioning Layer (Wire.h I2C Bus): Every 5 ms, the Arduino initiates a 400 kHz I2C burst read via pins A4 (SDA) and A5 (SCL). Sequential byte reconstruction (hi << 8 | lo) produces signed 16-bit values, which are scaled by sensitivity constants (16384.0 LSB/g and 131.0 LSB/deg/s) and offset by stored startup calibration biases.
+3. Fusion & Decision State Machine: Raw accelerometer tilt (atan2) and integrated gyro rates combine inside the Complementary Filter (0.96 / 0.04). A threshold detector compares current (angleX, angleY, angleZ) against previous active values (> 0.6°). This drives a two-state controller: Active Tracking vs. Idle Auto-Return (triggered after 1500 ms of stillness).
+4. Actuation & Telemetry Layer: In Active Tracking, angleToServo() clamps angles to ±25° and commands hardware Timer 1 PWM via <Servo.h> on Pins 9, 10, and 11. In Auto-Return, positions step smoothly toward 90°. A parallel 250 ms timer outputs formatted angles and servo positions over UART (115200 baud).
+
+======================================================================
+4.2 SYSTEM MODULES & WORKFLOW (Limit: 400 words)
+======================================================================
+The firmware is organized into five cohesive modules:
+
+1. Initialization Module (setup()): Opens serial communication (115200), starts 400 kHz I2C, attaches servoX (9), servoY (10), and servoZ (11) to 90°, configures MPU-6050 power/filter/range registers (0x6B, 0x1A, 0x1B, 0x1C), and invokes calibration.
+2. I2C Acquisition Module (readMPU()): Requests 14 bytes starting from 0x3B, checks bus status, reconstructs 7 signed 16-bit integers sequentially (skipping v[3] temperature), and updates raw_ax..gz.
+3. Calibration & Origin Lock Module (calibrateAndSetOrigin()): Collects 400 samples at 4 ms intervals, computes average gyro bias (gyroBiasX/Y/Z) and average resting gravity tilt (tareAngleX/Y), sets angleX/Y/Z = 0.0, centers servos to 90°, and resets lastLoopUs and lastMovementTime.
+4. Sensor Fusion & Scaling Module (loop() + angleToServo()): Runs at 200 Hz, applies 0.5°/s yaw deadband, subtracts tareAngleX/Y, computes filtered angles, checks 0.6° movement delta, and maps ±25° to [0°, 180°] using floating-point rounding.
+5. Auto-Return & Telemetry Module: When idle for > 1500 ms, steps posX, posY, and posZ by 1° every 15 ms back to 90°. Every 250 ms, prints angles (with 0.3° deadband) and servo positions to the Serial Monitor.
+
+======================================================================
+4.3 DATABASE & DATA FLOW DESIGN (Limit: 400 words)
+======================================================================
+This embedded system does not use an external SQL, NoSQL, or cloud database because all sensing, filtering, and motor actuation run deterministically in real time on the Arduino Uno without network connectivity. Instead, all state data is managed inside lightweight volatile SRAM variables during runtime:
+
+* Static Calibration Store (SRAM): Holds gyroBiasX, gyroBiasY, gyroBiasZ (deg/s offsets) and tareAngleX, tareAngleY (resting tilt offsets), populated once at startup (or on 'z'/'c' command) and preserved across idle cycles so the (0, 0, 0) origin is never lost.
+* Real-Time State Variables: raw_ax..gz (int16_t sensor buffer), angleX/Y/Z (float filtered orientation), prevAngleX/Y/Z (movement comparison state), and posX/Y/Z (int target servo angles 0–180).
+* Timing Registers: Unsigned 32-bit lastLoopUs (micros()) and lastMovementTime (millis()).
+
+End-to-End Data Flow:
+MPU-6050 Registers (0x3B–0x48) -> I2C 14-Byte Burst (400 kHz) -> Sequential Byte Assembly (hi << 8 | lo) -> Bias & Tare Subtraction -> Complementary Filter (200 Hz) -> Delta Check (> 0.6°) -> PWM Servo Signals (Pins 9, 10, 11) + UART Serial Telemetry (115200 baud, 4 Hz).
+
+======================================================================
+5.1 TECHNOLOGY STACK & TOOLS (Limit: 400 words)
+======================================================================
+* Embedded Hardware Platform: Arduino Uno (ATmega328P microcontroller, 5V I/O, Hardware TWI/I2C, Timer 1).
+* Inertial Sensor Hardware: MPU-6050 (GY-521) 6-DOF MEMS Accelerometer & Gyroscope.
+* Actuators: 3× PWM Servo Motors (0°–180° angular range, 50 Hz pulse control).
+* Embedded Programming Language: Arduino C++ (AVR-GCC toolchain via Arduino IDE).
+* Core Embedded Libraries:
+  - Wire.h — Hardware I2C master communication (400 kHz).
+  - Servo.h — Interrupt-driven PWM servo control on Pins 9, 10, and 11.
+  - Standard AVR <math.h> (atan2, sqrt, fabs, round, constrain).
+* Debugging & Telemetry Tool: Arduino IDE Serial Monitor (115200 baud).
+* Presentation, Simulation & Reporting Tools (Offline Web Stack): HTML5, CSS3, SVG, and Vanilla JS + HTML5 <canvas> (pure 3D rotation-matrix renderer and printable A4/A3 HTML documents).
+
+======================================================================
+5.2 IMPLEMENTATION DETAILS & MODULES (Limit: 400 words)
+======================================================================
+The firmware implements three key engineering safeguards discovered during prototyping:
+
+1. Guaranteed I2C Byte Assembly: Inside readMPU(), each 16-bit axis is read across two explicit statements (uint8_t hi = Wire.read(); uint8_t lo = Wire.read();) before shifting (int16_t)((hi << 8) | lo). This eliminates compiler evaluation-order swaps on AVR chips.
+2. Calibration Timing Reset: calibrateAndSetOrigin() takes 400 × 4 ms (~1.6 seconds). At completion, it immediately resets lastLoopUs = micros() and lastMovementTime = millis() and flushes leftover newline characters from Serial. Without this, the next loop() iteration would multiply angular velocity by dt ≈ 1.6 s and spike the output angle.
+3. Origin-Locked Filter & Smooth Mapping: Resting gravity offsets (tareAngleX, tareAngleY) are subtracted from rawAccelX/rawAccelY before feeding the Complementary Filter (0.96 gyro / 0.04 accel). On the Z-axis, rates under 0.5°/s are zeroed to suppress stationary drift. Active angles pass through angleToServo(), which clamps to ±25.0° and scales via floating-point rounding (round((clamped + 25.0) * (180.0 / 50.0))) so servos move smoothly in 1° steps instead of jumping 3.6° at a time. During auto-return (> 1500 ms idle), posX/Y/Z step by 1° every 15 ms to 90°, while tareAngleX/Y and angleZ remain preserved.
+
+======================================================================
+6.1 TESTING METHODOLOGY & TEST CASES (Limit: 400 words)
+======================================================================
+Testing was performed sequentially across individual software/hardware layers on the bench using Arduino Uno and the Serial Monitor (115200 baud):
+
+* Test Case 1 — I2C Bus Discovery & Register Read: Connected MPU-6050 (A4/A5, AD0 -> GND) and verified 0x68 ACK response in setup() plus steady 14-byte reads without triggering [ERROR] MPU-6050 not found.
+* Test Case 2 — Startup Instant (0, 0, 0) Tare Verification: Placed the sensor on both flat and intentionally tilted surfaces during boot. Verified that after the ~2-second calibrateAndSetOrigin() routine, console output settled to X: 0.0° | Y: 0.0° | Z: 0.0° and all servos initialized to 90°.
+* Test Case 3 — ±25° Sensitivity & 3-Axis Actuation: Tilted the IMU along Roll (X), Pitch (Y), and Yaw (Z) up to ±25°. Verified console output updated smoothly at 4 Hz (250 ms) and Servo X (Pin 9), Servo Y (Pin 10), and Servo Z (Pin 11) traveled across 0°–180°.
+* Test Case 4 — Runtime 'z' Re-Zero & Auto-Return: Held the sensor stationary after tilting and verified all servos glided smoothly back to 90° after 1.5 seconds. Sent 'z' in the Serial Monitor and verified clean origin reset without angle spikes.
+
+======================================================================
+6.2 RESULTS & OUTPUTS (Limit: 400 words)
+======================================================================
+After resolving early byte-ordering, calibration dt spike, and Z-axis enablement issues, the final 3-axis firmware met all functional goals:
+
+* Console Telemetry Output: At 115200 baud, the Serial Monitor prints clear, readable updates 4 times per second (250 ms) in the format:
+  X: 0.0° | Y: 0.0° | Z: 0.0° || Servos [X, Y, Z]: 90°, 90°, 90°.
+  With the 0.3° display deadband, stationary noise flickering was eliminated.
+* Angle & Servo Tracking: Tilting the sensor +25° along X, Y, or Z smoothly drove the corresponding servo from 90° toward 180°, while -25° drove it toward 0°. Small hand movements (5°–10°) produced immediate, proportional mechanical deflection without needing extreme 60° tilts.
+* Idle Recovery: Holding the IMU still for 1.5 seconds reliably triggered the 15 ms degree-by-degree return sequence, bringing all three servos back to 90° without mechanical snap or sudden reset.
+* Project Deliverables: Alongside the verified Arduino firmware, we produced an interactive 6-slide HTML expo presentation (with offline 3D gimbal visualization), a printable formal report, and an A3 showcase poster featuring the MITS Gwalior banner.
+
+======================================================================
+6.3 PERFORMANCE ANALYSIS (Limit: 400 words)
+======================================================================
+* Loop Speed & Determinism: Running at 400 kHz I2C, reading 14 bytes takes under ~350 µs, leaving more than 4.6 ms within each 5000 µs (200 Hz) frame for trigonometry, filtering, and PWM servicing. Using micros() and millis() eliminated CPU blocking completely.
+* Sensitivity Improvement (±60° vs. ±25°): Under the initial ±60° range and integer casting, each integer degree moved a servo by 1.5°, requiring strenuous wrist angles for full sweep and producing coarse stepping at ±25°. Switching to ±25° float scaling (180 / 50 = 3.6° servo travel per 1° tilt, rounded to 1° servo steps) increased responsiveness by 2.4× while keeping motion fluid.
+* Stability vs. Drift: The 0.96 / 0.04 Complementary Filter balanced responsiveness and drift rejection on X and Y; static resting errors stayed below the 0.3° display deadband, and ~44 Hz DLPF suppressed servo motor vibration feedback.
+* Power Observation: While 1–2 unloaded servos operated from USB 5V, simultaneous multi-axis movement under load increases current draw significantly, confirming that external 5V servo power with common GND is essential for full 3-servo stability.
+
+======================================================================
+7.1 KEY ACHIEVEMENTS (Limit: 250 words)
+======================================================================
+1. Successfully built and verified a complete 3-axis IMU-to-servo control pipeline (Arduino Uno + MPU-6050 + 3 PWM Servos) using zero external third-party libraries.
+2. Solved real embedded bugs encountered during testing, including AVR I2C byte-order swapping (hi << 8 | lo), post-calibration dt integration spikes, and coarse integer servo stepping.
+3. Implemented an instant (0.0°, 0.0°, 0.0°) startup origin lock that compensates for uneven mounting surfaces and preserves the reference coordinate across idle cycles.
+4. Tuned ergonomic ±25° high-sensitivity control alongside a gear-safe 1.5-second non-blocking auto-return to 90° center.
+5. Created an offline interactive HTML5 3D presentation, printable technical report, and A3 showcase poster with full circuit diagrams for project evaluation.
+
+======================================================================
+7.2 LIMITATIONS & CHALLENGES (Limit: 250 words)
+======================================================================
+1. Yaw (Z-Axis) Long-Term Drift: Because the MPU-6050 lacks a 3-axis magnetometer, vertical Yaw (Z) relies purely on gyroscope integration. Although a 0.5°/s deadband stops drift when stationary, slow cumulative drift can still occur during extended continuous turning.
+2. Power Brownout Under Multi-Servo Load: Running all three servos simultaneously from the Arduino Uno's onboard USB 5V rail can cause voltage sags or microcontroller resets if servos encounter mechanical resistance. An external 5V supply with common ground is needed for heavy loads.
+3. Linear Acceleration Sensitivity: Like all accelerometer-aided Complementary Filters, sharp sideways shaking mixes linear acceleration with gravity briefly, slightly perturbing Roll/Pitch before settling back.
+4. Auto-Return Re-Engagement Behavior: When the IMU stays tilted past ±25° for 1.5s (causing servos to auto-return to 90°), moving the sensor again immediately snaps servos back to the active tilted angle unless re-zeroed via 'z'.
+5. Offline Virtual Separation: The 3D web gimbal simulator runs independently from manual UI sliders and is not yet bridged over serial/wireless to real hardware telemetry.
+
+======================================================================
+7.3 FUTURE SCOPE (Limit: 250 words)
+======================================================================
+1. 9-DOF Sensor Upgrade: Replace or pair the MPU-6050 with a 9-DOF IMU containing a magnetometer (such as MPU-9250 or BNO055) to lock absolute compass heading and eliminate Z-axis yaw drift completely.
+2. Dedicated Servo Driver & External Power Regulation: Integrate a PCA9685 16-channel I2C PWM servo driver powered by a dedicated 5V/3A–5A buck regulator to scale smoothly from 3 joints up to full 12–18 DOF humanoid limb actuation.
+3. Wireless Control Link: Replace the wired USB/sensor tether with ESP32 (Wi-Fi/ESP-NOW) or HC-05 Bluetooth modules so the IMU can act as a wireless wearable motion controller for the robot.
+4. Live WebSerial Hardware Telemetry: Connect the Arduino's 115200 baud stream directly to the browser-based 3D canvas using the WebSerial API so physical IMU tilts drive the 3D simulation live.
+5. PID Balance Stabilization: Upgrade the open-loop angle replication into a closed-loop PID controller when mounted directly onto a bipedal torso for active standing balance.
+
+======================================================================
+7.4 CONCLUSION (Limit: 200 words)
+======================================================================
+In this project, we designed, debugged, and validated a responsive 3-axis inertial orientation tracking and servo actuation system built on an Arduino Uno and MPU-6050 IMU. By combining 400 kHz sequential I2C acquisition, a 200 Hz Complementary Filter (0.96 gyro / 0.04 accel), and a 400-sample startup tare routine, the controller locks an instant (0.0°, 0.0°, 0.0°) reference on any starting surface while eliminating vibration jitter and pitch/roll drift.
+
+Mapping ±25° tilt angles through floating-point rounding provides smooth 0°–180° control across Roll (Pin 9), Pitch (Pin 10), and Yaw (Pin 11), while a non-blocking 1.5-second auto-return routine safely glides idle motors back to 90° center at 1° per 15 ms. Together with calm 4 Hz serial monitoring and standalone offline presentation/A3 poster tools, the system establishes a practical, low-cost foundation for multi-axis humanoid joint replication and balance control.
+
+======================================================================
+8.1 CITATIONS & BIBLIOGRAPHY (Limit: 400 words)
+======================================================================
+1. InvenSense Inc., MPU-6000 and MPU-6050 Product Specification and MPU-6000 and MPU-6050 Register Map and Descriptions (I2C registers 0x1A, 0x1B, 0x1C, 0x3B–0x48, 0x6B).
+2. Microchip Technology Inc., ATmega328P 8-bit AVR Microcontroller Datasheet (Hardware TWI/I2C and 16-bit Timer/Counter1 PWM architecture).
+3. Arduino Documentation, Arduino Uno Rev3 Hardware Reference, Wire Library Reference (Wire.begin, Wire.setClock, Wire.requestFrom), and Servo Library Reference (Servo.attach, Servo.write).
+4. Colton, S., The Balance Filter: A Simple Solution for Integrating Accelerometer and Gyroscope Measurements for a Balancing Platform, Massachusetts Institute of Technology (MIT).
+5. Franklin, G. F., Powell, J. D., & Emami-Naeini, A., Feedback Control of Dynamic Systems, Pearson (Discrete-time filtering and closed-loop actuator fundamentals).

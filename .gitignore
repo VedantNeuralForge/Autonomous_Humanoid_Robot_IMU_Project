@@ -1,0 +1,14 @@
+# Arduino / IDE temporary files
+*.hex
+*.elf
+*.bin
+build/
+.vscode/
+
+# OS & thumbnails
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Privacy guard: do not push raw handwritten signature PNGs
+05_Assets_And_Context/sig_*.png
